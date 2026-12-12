@@ -15,35 +15,42 @@ Future<void> main() async {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  late final Future<bool> _firebaseInitialization;
+
+  @override
+  void initState() {
+    super.initState();
+    _firebaseInitialization = _initializeFirebase();
+  }
+
+  Future<bool> _initializeFirebase() async {
+    try {
+      await Firebase.initializeApp();
+      return true;
+    } on FirebaseException {
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: Firebase.initializeApp(),
+    return FutureBuilder<bool>(
+      future: _firebaseInitialization,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const MaterialApp(
             debugShowCheckedModeBanner: false,
             home: Scaffold(body: Center(child: CircularProgressIndicator())),
-          );
-        }
-
-        if (snapshot.hasError) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            home: Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: SelectableText(
-                    'Firebase initialization failed:\n${snapshot.error}',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-            ),
           );
         }
 
