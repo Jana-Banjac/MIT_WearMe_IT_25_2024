@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+
+class TitlesTextWidget extends StatelessWidget {
+  const TitlesTextWidget({
+    super.key,
+    required this.label,
+    this.fontSize = 20,
+    this.color,
+    this.fontWeight = FontWeight.bold,
+    this.maxLines,
+  });
+
+  final String label;
+  final double fontSize;
+  final Color? color;
+  final FontWeight fontWeight;
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      style: TextStyle(
+        color: color,
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+      ),
+    );
+  }
+}
