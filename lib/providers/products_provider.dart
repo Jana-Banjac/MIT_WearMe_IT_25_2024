@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:wearme/models/product_model.dart';
 
 class ProductsProvider extends ChangeNotifier {
@@ -26,6 +26,42 @@ class ProductsProvider extends ChangeNotifier {
               product.productCategory.toLowerCase().contains(normalized),
         )
         .toList();
+  }
+
+  double get minPrice => _products.values
+      .map((product) => product.productPrice)
+      .reduce((first, second) => first < second ? first : second);
+
+  double get maxPrice => _products.values
+      .map((product) => product.productPrice)
+      .reduce((first, second) => first > second ? first : second);
+
+  List<ProductModel> filterProducts({
+    String? category,
+    String? size,
+    String? brand,
+    RangeValues? priceRange,
+    required String searchText,
+  }) {
+    final normalizedSearch = searchText.trim().toLowerCase();
+    return _products.values.where((product) {
+      final matchesSearch = normalizedSearch.isEmpty ||
+          product.productTitle.toLowerCase().contains(normalizedSearch) ||
+          product.productBrand.toLowerCase().contains(normalizedSearch) ||
+          product.productCategory.toLowerCase().contains(normalizedSearch);
+      final matchesCategory =
+          category == null || product.productCategory == category;
+      final matchesSize = size == null || product.productSizes.contains(size);
+      final matchesBrand = brand == null || product.productBrand == brand;
+      final matchesPrice = priceRange == null ||
+          (product.productPrice >= priceRange.start &&
+              product.productPrice <= priceRange.end);
+      return matchesSearch &&
+          matchesCategory &&
+          matchesSize &&
+          matchesBrand &&
+          matchesPrice;
+    }).toList();
   }
 }
 

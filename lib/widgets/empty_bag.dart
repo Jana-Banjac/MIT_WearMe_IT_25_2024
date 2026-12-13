@@ -26,10 +26,15 @@ class EmptyBagWidget extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.shopping_bag_outlined,
-              size: 96,
-              color: Colors.grey.shade400,
+            Image.asset(
+              imagePath,
+              height: 96,
+              width: 96,
+              errorBuilder: (_, __, ___) => Icon(
+                Icons.shopping_bag_outlined,
+                size: 96,
+                color: Colors.grey.shade400,
+              ),
             ),
             const SizedBox(height: 16),
             TitlesTextWidget(label: title),

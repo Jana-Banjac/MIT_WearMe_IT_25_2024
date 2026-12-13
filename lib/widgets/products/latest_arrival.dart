@@ -2,6 +2,7 @@ import 'package:fancy_shimmer_image/fancy_shimmer_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wearme/models/product_model.dart';
+import 'package:wearme/providers/viewed_recently_provider.dart';
 import 'package:wearme/screens/inner_screen/product_details_screen.dart';
 
 class LatestArrivalWidget extends StatelessWidget {
@@ -11,11 +12,16 @@ class LatestArrivalWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final product = Provider.of<ProductModel>(context);
     return InkWell(
-      onTap: () => Navigator.pushNamed(
-        context,
-        ProductDetailsScreen.routeName,
-        arguments: product.productId,
-      ),
+      onTap: () {
+        context.read<ViewedRecentlyProvider>().addOrRemoveFromViewedProd(
+              productId: product.productId,
+            );
+        Navigator.pushNamed(
+          context,
+          ProductDetailsScreen.routeName,
+          arguments: product.productId,
+        );
+      },
       child: SizedBox(
         width: 170,
         child: Card(

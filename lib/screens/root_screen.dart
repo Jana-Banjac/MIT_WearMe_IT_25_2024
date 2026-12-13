@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:wearme/providers/cart_provider.dart';
 import 'package:wearme/screens/cart/cart_screen.dart';
 import 'package:wearme/screens/home_screen.dart';
 import 'package:wearme/screens/profile_screen.dart';
@@ -30,6 +32,7 @@ class _RootScreenState extends State<RootScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final cartCount = context.watch<CartProvider>().getCartitems.length;
     return Scaffold(
       body: PageView(
         controller: _pageController,
@@ -45,7 +48,7 @@ class _RootScreenState extends State<RootScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: _changeScreen,
-        destinations: const [
+        destinations: [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
@@ -58,12 +61,14 @@ class _RootScreenState extends State<RootScreen> {
           ),
           NavigationDestination(
             icon: Badge(
-              label: Text('0'),
-              child: Icon(Icons.shopping_cart_outlined),
+              label: Text('$cartCount'),
+              isLabelVisible: cartCount > 0,
+              child: const Icon(Icons.shopping_cart_outlined),
             ),
             selectedIcon: Badge(
-              label: Text('0'),
-              child: Icon(Icons.shopping_cart),
+              label: Text('$cartCount'),
+              isLabelVisible: cartCount > 0,
+              child: const Icon(Icons.shopping_cart),
             ),
             label: 'Cart',
           ),
