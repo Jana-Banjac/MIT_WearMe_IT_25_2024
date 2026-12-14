@@ -1,9 +1,11 @@
+import 'package:fancy_shimmer_image/fancy_shimmer_image.dart';
 import 'package:card_swiper/card_swiper.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wearme/models/product_model.dart';
 import 'package:wearme/providers/cart_provider.dart';
 import 'package:wearme/providers/products_provider.dart';
+import 'package:wearme/services/my_app_functions.dart';
 import 'package:wearme/widgets/products/heart_btn.dart';
 import 'package:wearme/widgets/subtitle_text.dart';
 import 'package:wearme/widgets/title_text.dart';
@@ -22,9 +24,40 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final productsProvider = context.watch<ProductsProvider>();
+    if (productsProvider.isLoading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Product details')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (productsProvider.error != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Product details')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Unable to load products: ${productsProvider.error}',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: productsProvider.retry,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final productId = ModalRoute.of(context)?.settings.arguments;
     final product = productId is String
-        ? context.watch<ProductsProvider>().findByProductId(productId)
+        ? productsProvider.findByProductId(productId)
         : null;
     if (product == null) {
       return Scaffold(
@@ -59,10 +92,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                     pagination: const SwiperPagination(
                       builder: SwiperPagination.dots,
                     ),
-                    itemBuilder: (context, index) => Image.network(
-                      product.productImages[index],
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Center(
+                    itemBuilder: (context, index) => FancyShimmerImage(
+                      imageUrl: product.productImages[index],
+                      width: double.infinity,
+                      boxFit: BoxFit.cover,
+                      errorWidget: const Center(
                         child: Icon(Icons.image_not_supported, size: 72),
                       ),
                     ),
@@ -145,6 +179,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   }
 
   void _addToCart(ProductModel product, bool inCart) {
+    if (!MyAppFunctions.requireLogin(context: context)) return;
     if (inCart) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('In cart')),

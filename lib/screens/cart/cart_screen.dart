@@ -15,13 +15,17 @@ class CartScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cartProvider = context.watch<CartProvider>();
-    final items = cartProvider.getCartitems.values.toList();
     final productsProvider = context.watch<ProductsProvider>();
+    final items = cartProvider.getCartitems.values
+        .where(
+          (item) => productsProvider.findByProductId(item.productId) != null,
+        )
+        .toList();
     return Scaffold(
       appBar: AppBar(
         title: Text('Cart(${items.length})'),
         actions: [
-          if (items.isNotEmpty)
+          if (cartProvider.getCartitems.isNotEmpty)
             IconButton(
               tooltip: 'Clear cart',
               onPressed: () => MyAppFunctions.showErrorOrWarningDialog(
@@ -34,36 +38,60 @@ class CartScreen extends StatelessWidget {
             ),
         ],
       ),
-      body: items.isEmpty
-          ? const EmptyBagWidget(
-              imagePath: 'assets/user/bag/bag.png',
-              title: 'Your cart is empty',
-              subtitle: 'Add products to your cart',
-              buttonText: 'Shop now',
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: ListView.separated(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final product = productsProvider.findByProductId(
-                        item.productId,
-                      );
-                      if (product == null) return const SizedBox.shrink();
-                      return CartWidget(
-                        cartItem: item,
-                        product: product,
-                      );
-                    },
+      body: productsProvider.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : productsProvider.error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Unable to load products: ${productsProvider.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: productsProvider.retry,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                BottomCheckoutWidget(cartItems: items),
-              ],
-            ),
+                )
+              : items.isEmpty
+                  ? const EmptyBagWidget(
+                      icon: Icons.shopping_bag_outlined,
+                      title: 'Your cart is empty',
+                      subtitle: 'Add products to your cart',
+                      buttonText: 'Shop now',
+                    )
+                  : Column(
+                      children: [
+                        Expanded(
+                          child: ListView.separated(
+                            padding: const EdgeInsets.all(12),
+                            itemCount: items.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final item = items[index];
+                              final product = productsProvider.findByProductId(
+                                item.productId,
+                              );
+                              if (product == null)
+                                return const SizedBox.shrink();
+                              return CartWidget(
+                                cartItem: item,
+                                product: product,
+                              );
+                            },
+                          ),
+                        ),
+                        BottomCheckoutWidget(cartItems: items),
+                      ],
+                    ),
     );
   }
 }

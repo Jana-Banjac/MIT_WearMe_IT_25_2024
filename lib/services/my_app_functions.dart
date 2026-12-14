@@ -1,8 +1,62 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'assets_manager.dart';
 
 class MyAppFunctions {
+  static bool requireLogin({required BuildContext context}) {
+    try {
+      if (Firebase.apps.isNotEmpty &&
+          FirebaseAuth.instance.currentUser != null) {
+        return true;
+      }
+    } on FirebaseException catch (error) {
+      unawaited(
+        showErrorOrWarningDialog(
+          context: context,
+          subtitle: error.message ?? error.code,
+          fct: () {},
+        ),
+      );
+      return false;
+    } catch (error) {
+      unawaited(
+        showErrorOrWarningDialog(
+          context: context,
+          subtitle: 'Unable to check sign-in status: $error',
+          fct: () {},
+        ),
+      );
+      return false;
+    }
+
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          content: const Text('Please login to use this feature'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                Navigator.pushNamed(context, '/LoginScreen');
+              },
+              child: const Text('Login'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return false;
+  }
+
   static Future<void> showErrorOrWarningDialog({
     required BuildContext context,
     required String subtitle,

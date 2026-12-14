@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:wearme/models/cart_model.dart';
 import 'package:wearme/providers/cart_provider.dart';
 import 'package:wearme/providers/products_provider.dart';
+import 'package:wearme/services/my_app_functions.dart';
 
 class BottomCheckoutWidget extends StatelessWidget {
   const BottomCheckoutWidget({super.key, required this.cartItems});
@@ -42,13 +43,14 @@ class BottomCheckoutWidget extends StatelessWidget {
                 ),
               ),
               FilledButton(
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Checkout is enabled after sign-in (next parts)',
+                onPressed: () {
+                  if (!MyAppFunctions.requireLogin(context: context)) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Checkout will be available later'),
                     ),
-                  ),
-                ),
+                  );
+                },
                 child: const Text('Checkout'),
               ),
             ],

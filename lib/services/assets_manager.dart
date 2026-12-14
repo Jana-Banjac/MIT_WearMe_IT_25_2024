@@ -7,5 +7,5 @@ class AssetsManager {
   static const String forgot = '$imagePath/forgot.png';
   static const String address = '$imagePath/address.png';
   static const String search = '$imagePath/search.png';
-  static const String bag = '$imagePath/bag/bag.png';
+  static const String bag = '$imagePath/bag/checkout.png';
 }

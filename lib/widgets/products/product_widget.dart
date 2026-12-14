@@ -5,6 +5,7 @@ import 'package:wearme/models/product_model.dart';
 import 'package:wearme/providers/cart_provider.dart';
 import 'package:wearme/providers/viewed_recently_provider.dart';
 import 'package:wearme/screens/inner_screen/product_details_screen.dart';
+import 'package:wearme/services/my_app_functions.dart';
 import 'package:wearme/widgets/products/heart_btn.dart';
 
 class ProductWidget extends StatelessWidget {
@@ -75,6 +76,11 @@ class ProductWidget extends StatelessWidget {
                   product.productQuantity == 0 || product.productSizes.isEmpty
                       ? null
                       : () {
+                          if (!MyAppFunctions.requireLogin(
+                            context: context,
+                          )) {
+                            return;
+                          }
                           context.read<CartProvider>().addProductToCart(
                                 productId: product.productId,
                                 size: product.productSizes.first,

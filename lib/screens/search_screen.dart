@@ -79,30 +79,57 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
                 IconButton(
                   tooltip: 'Filter products',
-                  onPressed: () => _showFilters(productsProvider),
+                  onPressed: products.isEmpty ||
+                          productsProvider.isLoading ||
+                          productsProvider.error != null
+                      ? null
+                      : () => _showFilters(productsProvider),
                   icon: const Icon(Icons.filter_list),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text('${products.length} products found'),
+          if (!productsProvider.isLoading && productsProvider.error == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('${products.length} products found'),
+              ),
             ),
-          ),
           Expanded(
-            child: products.isEmpty
-                ? const Center(child: Text('No products found'))
-                : DynamicHeightGridView(
-                    itemCount: products.length,
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                    builder: (context, index) =>
-                        ProductWidget(product: products[index]),
-                  ),
+            child: productsProvider.isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : productsProvider.error != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Unable to load products: ${productsProvider.error}',
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: productsProvider.retry,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : products.isEmpty
+                        ? const Center(child: Text('No products found'))
+                        : DynamicHeightGridView(
+                            itemCount: products.length,
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                            builder: (context, index) =>
+                                ProductWidget(product: products[index]),
+                          ),
           ),
         ],
       ),
@@ -113,8 +140,15 @@ class _SearchScreenState extends State<SearchScreen> {
     var category = _category;
     var size = _size;
     var brand = _brand;
-    var priceRange = _priceRange ??
-        RangeValues(productsProvider.minPrice, productsProvider.maxPrice);
+    final minPrice = productsProvider.minPrice;
+    final maxPrice = productsProvider.maxPrice;
+    final currentPriceRange = _priceRange;
+    var priceRange = currentPriceRange == null
+        ? RangeValues(minPrice, maxPrice)
+        : RangeValues(
+            currentPriceRange.start.clamp(minPrice, maxPrice).toDouble(),
+            currentPriceRange.end.clamp(minPrice, maxPrice).toDouble(),
+          );
     final brands = productsProvider.getProducts.values
         .map((product) => product.productBrand)
         .toSet()
@@ -184,17 +218,21 @@ class _SearchScreenState extends State<SearchScreen> {
                   onChanged: (value) => setSheetState(() => brand = value),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Price: ${priceRange.start.round()}–'
-                  '${priceRange.end.round()} RSD',
-                ),
-                RangeSlider(
-                  min: productsProvider.minPrice,
-                  max: productsProvider.maxPrice,
-                  values: priceRange,
-                  onChanged: (values) =>
-                      setSheetState(() => priceRange = values),
-                ),
+                if (productsProvider.minPrice == productsProvider.maxPrice)
+                  Text('Price: ${productsProvider.minPrice.round()} RSD')
+                else ...[
+                  Text(
+                    'Price: ${priceRange.start.round()}–'
+                    '${priceRange.end.round()} RSD',
+                  ),
+                  RangeSlider(
+                    min: productsProvider.minPrice,
+                    max: productsProvider.maxPrice,
+                    values: priceRange,
+                    onChanged: (values) =>
+                        setSheetState(() => priceRange = values),
+                  ),
+                ],
                 Row(
                   children: [
                     TextButton(

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:wearme/providers/user_provider.dart';
+import 'package:wearme/services/my_app_functions.dart';
 import 'package:wearme/widgets/empty_bag.dart';
 
 class OrdersScreen extends StatelessWidget {
@@ -8,10 +11,21 @@ class OrdersScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!context.watch<UserProvider>().isLoggedIn) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Placed orders')),
+        body: Center(
+          child: FilledButton(
+            onPressed: () => MyAppFunctions.requireLogin(context: context),
+            child: const Text('Login to view orders'),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Placed orders')),
       body: const EmptyBagWidget(
-        imagePath: 'assets/user/bag/bag.png',
+        icon: Icons.receipt_long_outlined,
         title: 'No orders have been placed yet',
         subtitle: 'Your orders will appear here',
         buttonText: 'Start shopping',

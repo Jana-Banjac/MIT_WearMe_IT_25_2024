@@ -16,7 +16,13 @@ class ViewedRecentlyScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewed = context.watch<ViewedRecentlyProvider>();
     final productProvider = context.watch<ProductsProvider>();
-    final items = viewed.getViewedProducts.values.toList().reversed.toList();
+    final items = viewed.getViewedProducts.values
+        .where(
+          (item) => productProvider.findByProductId(item.productId) != null,
+        )
+        .toList()
+        .reversed
+        .toList();
     return Scaffold(
       appBar: AppBar(
         title: Text('Viewed recently (${items.length})'),
@@ -34,26 +40,48 @@ class ViewedRecentlyScreen extends StatelessWidget {
             ),
         ],
       ),
-      body: items.isEmpty
-          ? const EmptyBagWidget(
-              imagePath: 'assets/user/bag/bag.png',
-              title: 'Nothing viewed yet',
-              subtitle: 'Products you view will appear here',
-              buttonText: 'Continue shopping',
-            )
-          : DynamicHeightGridView(
-              itemCount: items.length,
-              crossAxisCount: 2,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-              builder: (context, index) {
-                final product =
-                    productProvider.findByProductId(items[index].productId);
-                return product == null
-                    ? const SizedBox.shrink()
-                    : ProductWidget(product: product);
-              },
-            ),
+      body: productProvider.isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : productProvider.error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Unable to load products: ${productProvider.error}',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: productProvider.retry,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : items.isEmpty
+                  ? const EmptyBagWidget(
+                      icon: Icons.history,
+                      title: 'Nothing viewed yet',
+                      subtitle: 'Products you view will appear here',
+                      buttonText: 'Continue shopping',
+                    )
+                  : DynamicHeightGridView(
+                      itemCount: items.length,
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      builder: (context, index) {
+                        final product = productProvider
+                            .findByProductId(items[index].productId);
+                        return product == null
+                            ? const SizedBox.shrink()
+                            : ProductWidget(product: product);
+                      },
+                    ),
     );
   }
 }

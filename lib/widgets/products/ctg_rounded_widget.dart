@@ -23,18 +23,7 @@ class CategoryRoundedWidget extends StatelessWidget {
             child: CircleAvatar(
               radius: 42,
               backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-              child: Image.asset(
-                category.image,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => Icon(
-                  category.name == 'Women'
-                      ? Icons.woman
-                      : category.name == 'Men'
-                      ? Icons.man
-                      : Icons.watch,
-                  size: 42,
-                ),
-              ),
+              child: Icon(category.icon, size: 42),
             ),
           ),
           const SizedBox(height: 6),

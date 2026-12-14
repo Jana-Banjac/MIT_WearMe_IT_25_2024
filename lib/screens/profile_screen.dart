@@ -1,131 +1,458 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+import 'package:wearme/consts/validator.dart';
+import 'package:wearme/models/user_model.dart';
+import 'package:wearme/providers/user_provider.dart';
+import 'package:wearme/screens/auth/login.dart';
 import 'package:wearme/screens/inner_screen/orders/orders_screen.dart';
 import 'package:wearme/screens/inner_screen/view_recently.dart';
 import 'package:wearme/screens/inner_screen/wishlist.dart';
+import 'package:wearme/services/dev_seed_service.dart';
+import 'package:wearme/services/my_app_functions.dart';
+import 'package:wearme/widgets/auth/image_picker_widget.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
   static const routeName = '/ProfileScreen';
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen>
+    with AutomaticKeepAliveClientMixin<ProfileScreen> {
+  @override
+  bool get wantKeepAlive => true;
+  bool _isLoggingOut = false;
+
+  @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final userProvider = context.watch<UserProvider>();
+    final user = userProvider.getUserModel;
+    final isLoggedIn = userProvider.isLoggedIn;
+
+    if (userProvider.isLoading && user == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Profile')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(title: const Text('Profile')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 32,
-                    child: Icon(Icons.person_outline, size: 36),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Guest',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Please login to have unlimited access',
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+          if (isLoggedIn && user != null)
+            _UserHeader(user: user)
+          else
+            const _GuestBanner(),
+          if (userProvider.error != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Unable to load your profile: ${userProvider.error}',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          ),
+            TextButton(
+              onPressed: userProvider.fetchUserInfo,
+              child: const Text('Retry'),
+            ),
+          ],
           const SizedBox(height: 20),
           const _SectionHeader(title: 'General'),
+          if (isLoggedIn) ...[
+            CustomListTile(
+              icon: Icons.receipt_long_outlined,
+              text: 'All Orders',
+              function: () => _openGuarded(context, OrdersScreen.routeName),
+            ),
+            CustomListTile(
+              icon: Icons.favorite_border,
+              text: 'Wishlist',
+              function: () => _openGuarded(context, WishlistScreen.routeName),
+            ),
+          ],
           CustomListTile(
-            imagePath: 'assets/user/profile/orders.png',
-            text: 'All Orders',
-            function: () =>
-                Navigator.pushNamed(context, OrdersScreen.routeName),
-          ),
-          CustomListTile(
-            imagePath: 'assets/user/profile/wishlist.png',
-            text: 'Wishlist',
-            function: () =>
-                Navigator.pushNamed(context, WishlistScreen.routeName),
-          ),
-          CustomListTile(
-            imagePath: 'assets/user/profile/viewed.png',
+            icon: Icons.history,
             text: 'View recently',
-            function: () =>
-                Navigator.pushNamed(context, ViewedRecentlyScreen.routeName),
+            function: () => Navigator.pushNamed(
+              context,
+              ViewedRecentlyScreen.routeName,
+            ),
           ),
-          CustomListTile(
-            imagePath: 'assets/user/address.png',
-            text: 'Address',
-            function: () => _showLoginInfo(context),
-          ),
+          if (isLoggedIn)
+            CustomListTile(
+  icon: Icons.location_on_outlined,
+              text: 'Address',
+              function: () => _showAddress(context, user),
+            ),
           const SizedBox(height: 16),
           const _SectionHeader(title: 'Settings'),
-          CustomListTile(
-            imagePath: 'assets/user/profile/settings.png',
-            text: 'Settings',
-            function: () => _showLoginInfo(context),
-          ),
+          if (isLoggedIn)
+            CustomListTile(
+              icon: Icons.edit_outlined,
+              text: 'Edit profile',
+              function: user == null
+                  ? userProvider.fetchUserInfo
+                  : () => _editProfile(context, user),
+            ),
+          if (kDebugMode && isLoggedIn) ...[
+            // TEMPORARY – to be removed
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.cloud_upload_outlined),
+              title: const Text('Seed sample products (dev)'),
+              onTap: () => DevSeedService.seedProducts(context: context),
+            ),
+          ],
           const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: () => _showLoginInfo(context),
-            icon: const Icon(Icons.login),
-            label: const Text('Login'),
+          if (isLoggedIn)
+            FilledButton.icon(
+              onPressed: _isLoggingOut ? null : _confirmLogout,
+              icon: const Icon(Icons.logout),
+              label: _isLoggingOut
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Logout'),
+            )
+          else
+            FilledButton.icon(
+              onPressed: () => Navigator.pushNamed(
+                context,
+                LoginScreen.routeName,
+              ),
+              icon: const Icon(Icons.login),
+              label: const Text('Login'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openGuarded(BuildContext context, String routeName) {
+    if (!MyAppFunctions.requireLogin(context: context)) return;
+    Navigator.pushNamed(context, routeName);
+  }
+
+  void _showAddress(BuildContext context, UserModel? user) {
+    if (!MyAppFunctions.requireLogin(context: context)) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Address'),
+        content: Text(
+          user?.userAddress.isNotEmpty == true
+              ? user!.userAddress
+              : 'No address has been saved yet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _showLoginInfo(BuildContext context) {
-    return showDialog<void>(
+  void _editProfile(BuildContext context, UserModel user) {
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Guest account'),
-        content: const Text('Please login to access this feature.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+      builder: (_) => _EditProfileDialog(user: user),
+    );
+  }
+
+  void _confirmLogout() {
+    MyAppFunctions.showErrorOrWarningDialog(
+      context: context,
+      subtitle: 'Are you sure you want to log out?',
+      isError: false,
+      fct: _logout,
+    );
+  }
+
+  Future<void> _logout() async {
+    setState(() => _isLoggingOut = true);
+    try {
+      await FirebaseAuth.instance.signOut();
+      if (!mounted) return;
+      context.read<UserProvider>().clear();
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        LoginScreen.routeName,
+        (route) => false,
+      );
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.message ?? error.code,
+        fct: () {},
+      );
+    } catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: 'Unable to log out: $error',
+        fct: () {},
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
+  }
+}
+
+class _EditProfileDialog extends StatefulWidget {
+  const _EditProfileDialog({required this.user});
+
+  final UserModel user;
+
+  @override
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends State<_EditProfileDialog> {
+  late final TextEditingController _nameController;
+  final _formKey = GlobalKey<FormState>();
+  final _imagePicker = ImagePicker();
+  XFile? _pickedImage;
+  bool _removeImage = false;
+  bool _isSaving = false;
+  bool _isPicking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.user.userName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit profile'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PickImageWidget(
+                pickedImage: _pickedImage,
+                imageUrl: _removeImage ? null : widget.user.userImage,
+                isLoading: _isPicking,
+                onEdit: _showImagePicker,
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(labelText: 'Name'),
+                validator: MyValidators.displayNamevalidator,
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _isSaving ? null : _save,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Save'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showImagePicker() async {
+    await MyAppFunctions.imagePickerDialog(
+      context: context,
+      cameraFCT: () => _pickImage(ImageSource.camera),
+      galleryFCT: () => _pickImage(ImageSource.gallery),
+      removeFCT: () => setState(() {
+        _pickedImage = null;
+        _removeImage = true;
+      }),
+    );
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    setState(() => _isPicking = true);
+    try {
+      final image = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 85,
+      );
+      if (!mounted) return;
+      if (image != null) {
+        setState(() {
+          _pickedImage = image;
+          _removeImage = false;
+        });
+      }
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.message ?? 'Unable to select an image.',
+        fct: () {},
+      );
+    } catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: 'Unable to select an image: $error',
+        fct: () {},
+      );
+    } finally {
+      if (mounted) setState(() => _isPicking = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
+    try {
+      await context.read<UserProvider>().updateUserInfo(
+            name: _nameController.text,
+            imageFile: _pickedImage,
+            removeImage: _removeImage,
+          );
+      if (!mounted) return;
+      await Fluttertoast.showToast(msg: 'Profile updated');
+      if (!mounted) return;
+      Navigator.pop(context);
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.message ?? error.code,
+        fct: () {},
+      );
+    } catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: 'Unable to update profile: $error',
+        fct: () {},
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+}
+
+class _UserHeader extends StatelessWidget {
+  const _UserHeader({required this.user});
+
+  final UserModel user;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = user.userImage;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 32,
+              backgroundImage: image.isEmpty ? null : NetworkImage(image),
+              child: image.isEmpty
+                  ? const Icon(Icons.person_outline, size: 36)
+                  : null,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user.userName,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(user.userEmail),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
+class _GuestBanner extends StatelessWidget {
+  const _GuestBanner();
+
+  @override
+  Widget build(BuildContext context) => const Card(
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 32,
+                child: Icon(Icons.person_outline, size: 36),
+              ),
+              SizedBox(width: 14),
+              Expanded(
+                child: Text('Please login to have unlimited access'),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 class CustomListTile extends StatelessWidget {
   const CustomListTile({
     super.key,
-    required this.imagePath,
+    this.imagePath,
+    this.icon,
     required this.text,
     required this.function,
-  });
+  }) : assert(imagePath != null || icon != null);
 
-  final String imagePath;
+  final String? imagePath;
+  final IconData? icon;
   final String text;
   final VoidCallback function;
 
   @override
   Widget build(BuildContext context) {
+    final icon = this.icon;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Image.asset(
-        imagePath,
-        width: 26,
-        height: 26,
-        errorBuilder: (_, __, ___) => const Icon(Icons.circle_outlined),
-      ),
+      leading: icon != null
+          ? Icon(icon, size: 34)
+          : Image.asset(imagePath!, height: 34),
       title: Text(text),
       trailing: const Icon(Icons.chevron_right),
       onTap: function,

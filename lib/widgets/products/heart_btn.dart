@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wearme/providers/wishlist_provider.dart';
+import 'package:wearme/services/my_app_functions.dart';
 
 class HeartButtonWidget extends StatelessWidget {
   const HeartButtonWidget({
@@ -25,8 +26,10 @@ class HeartButtonWidget extends StatelessWidget {
       child: IconButton(
         tooltip: isWishlisted ? 'Remove from wishlist' : 'Add to wishlist',
         visualDensity: VisualDensity.compact,
-        onPressed: () =>
-            wishlistProvider.addOrRemoveFromWishlist(productId: productId),
+        onPressed: () {
+          if (!MyAppFunctions.requireLogin(context: context)) return;
+          wishlistProvider.addOrRemoveFromWishlist(productId: productId);
+        },
         icon: Icon(
           isWishlisted ? Icons.favorite : Icons.favorite_border,
           size: size,

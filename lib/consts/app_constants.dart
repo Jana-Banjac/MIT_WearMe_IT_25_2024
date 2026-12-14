@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:wearme/models/categories_model.dart';
 
 class AppConstants {
@@ -10,17 +11,17 @@ class AppConstants {
     CategoriesModel(
       id: 'women',
       name: 'Women',
-      image: 'assets/user/categories/women.png',
+      icon: Icons.woman,
     ),
     CategoriesModel(
       id: 'men',
       name: 'Men',
-      image: 'assets/user/categories/men.png',
+      icon: Icons.man,
     ),
     CategoriesModel(
       id: 'accessories',
       name: 'Accessories',
-      image: 'assets/user/categories/accessories.png',
+      icon: Icons.watch,
     ),
   ];
 
