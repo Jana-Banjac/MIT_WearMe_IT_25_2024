@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:wearme/models/categories_model.dart';
+import 'package:wearme/services/assets_manager.dart';
 
 class AppConstants {
   static const List<String> bannersImages = [
-    'assets/user/banners/banner_1.png',
-    'assets/user/banners/banner_2.png',
+    "${AssetsManager.imagePath}/banners/banner1.jpg",
+    "${AssetsManager.imagePath}/banners/banner2.jpg",
   ];
 
   static final List<CategoriesModel> categoriesList = [

@@ -26,13 +26,13 @@ class HomeScreen extends StatelessWidget {
         title: Row(
           children: [
             Image.asset(
-              AssetsManager.logo,
-              height: 34,
+              '${AssetsManager.imagePath}/logo.jpg',
+              width: 160,
+              height: 52,
+              fit: BoxFit.cover,
               errorBuilder: (_, __, ___) =>
                   const Icon(Icons.shopping_bag_outlined, size: 30),
             ),
-            const SizedBox(width: 8),
-            const Text('WearMe'),
           ],
         ),
       ),
@@ -76,29 +76,45 @@ class HomeScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: 180,
-            child: Swiper(
-              autoplay: true,
-              itemCount: AppConstants.bannersImages.length,
-              pagination: const SwiperPagination(
-                builder: SwiperPagination.dots,
-              ),
-              itemBuilder: (context, index) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Image.asset(
-                    AppConstants.bannersImages[index],
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      child: const Icon(Icons.storefront, size: 72),
-                    ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final screenHeight = MediaQuery.sizeOf(context).height;
+              final bannerHeight = screenHeight * 0.25;
+              final maxBannerHeight =
+                  constraints.maxWidth > 600 ? 260.0 : bannerHeight;
+
+              return SizedBox(
+                height: min(bannerHeight, maxBannerHeight),
+                child: Swiper(
+                  autoplay: true,
+                  itemCount: AppConstants.bannersImages.length,
+                  pagination: const SwiperPagination(
+                    builder: SwiperPagination.dots,
                   ),
+                  itemBuilder: (context, index) {
+                    final path = AppConstants.bannersImages[index];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Image.asset(
+                          path,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                            width: double.infinity,
+                            color:
+                                Theme.of(context).colorScheme.primaryContainer,
+                            child: const Icon(Icons.storefront, size: 72),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-              ),
-            ),
+              );
+            },
           ),
           const SizedBox(height: 16),
           const Padding(
