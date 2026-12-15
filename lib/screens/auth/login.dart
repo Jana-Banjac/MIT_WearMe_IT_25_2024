@@ -177,6 +177,13 @@ class _LoginScreenState extends State<LoginScreen> {
       final userProvider = context.read<UserProvider>();
       await userProvider.fetchUserInfo();
       if (!mounted) return;
+      if (userProvider.isBlocked) {
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        userProvider.clear();
+        await MyAppFunctions.showBlockedAccountDialog(context: context);
+        return;
+      }
       if (userProvider.error != null) {
         await MyAppFunctions.showErrorOrWarningDialog(
           context: context,

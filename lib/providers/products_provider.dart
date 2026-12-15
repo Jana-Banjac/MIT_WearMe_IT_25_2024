@@ -122,6 +122,39 @@ class ProductsProvider extends ChangeNotifier {
 
   void retry() => listenToProducts();
 
+  Future<String> addProduct({required ProductModel data}) async {
+    final reference = FirebaseFirestore.instance.collection('products').doc();
+    final product = ProductModel(
+      productId: reference.id,
+      productTitle: data.productTitle,
+      productCategory: data.productCategory,
+      productBrand: data.productBrand,
+      productMaterial: data.productMaterial,
+      productDescription: data.productDescription,
+      productPrice: data.productPrice,
+      productQuantity: data.productQuantity,
+      productSizes: data.productSizes,
+      productImages: data.productImages,
+      createdAt: Timestamp.now(),
+    );
+    await reference.set(product.toMap());
+    return reference.id;
+  }
+
+  Future<void> updateProduct({required ProductModel data}) async {
+    await FirebaseFirestore.instance
+        .collection('products')
+        .doc(data.productId)
+        .update(data.toMap());
+  }
+
+  Future<void> deleteProduct(String productId) async {
+    await FirebaseFirestore.instance
+        .collection('products')
+        .doc(productId)
+        .delete();
+  }
+
   @override
   void dispose() {
     _productsSubscription?.cancel();

@@ -11,6 +11,7 @@ class UserModel {
     required this.userWish,
     required this.userRole,
     required this.userAddress,
+    this.isBlocked = false,
   });
 
   final String userId;
@@ -22,6 +23,7 @@ class UserModel {
   final List<dynamic> userWish;
   final String userRole;
   final String userAddress;
+  final bool isBlocked;
 
   bool get isAdmin => userRole == 'admin';
 
@@ -41,6 +43,7 @@ class UserModel {
           : <dynamic>[],
       userRole: data['userRole'] as String? ?? 'user',
       userAddress: data['userAddress'] as String? ?? '',
+      isBlocked: data['isBlocked'] as bool? ?? false,
     );
   }
 
@@ -54,12 +57,14 @@ class UserModel {
         'userWish': userWish,
         'userRole': userRole,
         'userAddress': userAddress,
+        'isBlocked': isBlocked,
       };
 
   UserModel copyWith({
     String? userName,
     String? userImage,
     String? userAddress,
+    bool? isBlocked,
   }) {
     return UserModel(
       userId: userId,
@@ -71,6 +76,7 @@ class UserModel {
       userWish: userWish,
       userRole: userRole,
       userAddress: userAddress ?? this.userAddress,
+      isBlocked: isBlocked ?? this.isBlocked,
     );
   }
 }

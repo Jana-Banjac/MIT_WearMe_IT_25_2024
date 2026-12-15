@@ -14,6 +14,7 @@ class UserProvider extends ChangeNotifier {
 
   UserModel? get getUserModel => _userModel;
   bool get isAdmin => _userModel?.isAdmin ?? false;
+  bool get isBlocked => _userModel?.isBlocked ?? false;
   bool get isLoggedIn =>
       Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null;
   bool get isLoading => _isLoading;

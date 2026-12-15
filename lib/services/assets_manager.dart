@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 class AssetsManager {
   static const String imagePath = 'assets/user';
   static const String logo = '$imagePath/logo.png';
@@ -8,4 +10,5 @@ class AssetsManager {
   static const String address = '$imagePath/address.png';
   static const String search = '$imagePath/search.png';
   static const String bag = '$imagePath/bag/checkout.png';
+  static const IconData adminPanel = Icons.admin_panel_settings;
 }

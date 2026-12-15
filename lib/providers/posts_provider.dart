@@ -1,10 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:wearme/models/comment_model.dart';
 import 'package:wearme/models/post_model.dart';
-import 'package:wearme/services/storage_service.dart';
 
 class PostsProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -18,23 +17,27 @@ class PostsProvider extends ChangeNotifier {
             snapshot.docs.map(PostModel.fromDoc).toList(growable: false),
       );
 
+  Stream<List<PostModel>> get allPostsStream => postsStream;
+
+  Stream<List<CommentModel>> get allCommentsStream => _firestore
+      .collection('comments')
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs.map(CommentModel.fromDoc).toList(growable: false),
+      );
+
   Future<String> addPost({
     required String text,
-    XFile? image,
     String? imageUrl,
   }) async {
     final user = _requireUser();
-    if (text.trim().isEmpty && (image == null && (imageUrl?.trim().isEmpty ?? true))) {
+    if (text.trim().isEmpty && (imageUrl?.trim().isEmpty ?? true)) {
       throw StateError('Add text or an image before posting.');
     }
     final postRef = _firestore.collection('posts').doc();
-    var resolvedImageUrl = imageUrl?.trim() ?? '';
-    if (image != null) {
-      resolvedImageUrl = await StorageService.uploadFile(
-        file: image,
-        path: 'postImages/${postRef.id}.jpg',
-      );
-    }
+    final resolvedImageUrl = imageUrl?.trim() ?? '';
     if (resolvedImageUrl.isNotEmpty) _validateImageUrl(resolvedImageUrl);
     final profile = await _profileFor(user);
     final post = PostModel(
@@ -54,15 +57,11 @@ class PostsProvider extends ChangeNotifier {
   Future<void> updatePost({
     required String postId,
     required String text,
-    XFile? image,
     String? imageUrl,
-    bool removeImage = false,
   }) async {
     final user = _requireUser();
     if (text.trim().isEmpty &&
-        image == null &&
-        (imageUrl?.trim().isEmpty ?? true) &&
-        !removeImage) {
+        (imageUrl?.trim().isEmpty ?? true)) {
       throw StateError('Add text or an image before saving.');
     }
     final postRef = _firestore.collection('posts').doc(postId);
@@ -73,16 +72,7 @@ class PostsProvider extends ChangeNotifier {
       throw StateError('You can only edit your own posts.');
     }
 
-    var resolvedImageUrl = removeImage ? '' : current.imageUrl;
-    if (imageUrl != null && imageUrl.trim().isNotEmpty) {
-      resolvedImageUrl = imageUrl.trim();
-    }
-    if (image != null) {
-      resolvedImageUrl = await StorageService.uploadFile(
-        file: image,
-        path: 'postImages/$postId.jpg',
-      );
-    }
+    final resolvedImageUrl = imageUrl?.trim() ?? '';
     if (resolvedImageUrl.isNotEmpty) _validateImageUrl(resolvedImageUrl);
     await postRef.update({'text': text.trim(), 'imageUrl': resolvedImageUrl});
     notifyListeners();
@@ -96,6 +86,7 @@ class PostsProvider extends ChangeNotifier {
     if (post.data()?['userId'] != user.uid) {
       throw StateError('You can only delete your own posts.');
     }
+
     final comments = await _firestore
         .collection('comments')
         .where('postId', isEqualTo: postId)
@@ -113,6 +104,49 @@ class PostsProvider extends ChangeNotifier {
       }
       await postRef.delete();
     }
+    notifyListeners();
+  }
+
+  Future<void> adminDeletePost(String postId) async {
+    final postRef = _firestore.collection('posts').doc(postId);
+    final postSnapshot = await postRef.get();
+    final imageUrl = postSnapshot.data()?['imageUrl'] as String?;
+    final comments = await _firestore
+        .collection('comments')
+        .where('postId', isEqualTo: postId)
+        .get();
+
+    var start = 0;
+    while (comments.docs.length - start > 400) {
+      final batch = _firestore.batch();
+      final end = start + 400;
+      for (final comment in comments.docs.sublist(start, end)) {
+        batch.delete(comment.reference);
+      }
+      await batch.commit();
+      start = end;
+    }
+
+    final batch = _firestore.batch();
+    for (final comment in comments.docs.sublist(start)) {
+      batch.delete(comment.reference);
+    }
+    batch.delete(postRef);
+    await batch.commit();
+
+    final uri = Uri.tryParse(imageUrl ?? '');
+    if (uri?.host == 'firebasestorage.googleapis.com') {
+      try {
+        await FirebaseStorage.instance.refFromURL(imageUrl!).delete();
+      } catch (_) {
+        // Storage cleanup is best-effort after the Firestore deletion.
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> adminDeleteComment(String commentId) async {
+    await _firestore.collection('comments').doc(commentId).delete();
     notifyListeners();
   }
 

@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'package:wearme/consts/theme_data.dart';
 import 'package:wearme/firebase_options.dart';
 import 'package:wearme/providers/cart_provider.dart';
+import 'package:wearme/providers/admin_orders_provider.dart';
+import 'package:wearme/providers/admin_users_provider.dart';
 import 'package:wearme/providers/orders_provider.dart';
 import 'package:wearme/providers/posts_provider.dart';
 import 'package:wearme/providers/products_provider.dart';
@@ -17,6 +19,12 @@ import 'package:wearme/providers/wishlist_provider.dart';
 import 'package:wearme/screens/auth/forgot_password.dart';
 import 'package:wearme/screens/auth/login.dart';
 import 'package:wearme/screens/auth/register.dart';
+import 'package:wearme/screens/admin/admin_dashboard.dart';
+import 'package:wearme/screens/admin/admin_orders_screen.dart';
+import 'package:wearme/screens/admin/admin_posts_screen.dart';
+import 'package:wearme/screens/admin/admin_products_screen.dart';
+import 'package:wearme/screens/admin/admin_users_screen.dart';
+import 'package:wearme/screens/admin/edit_upload_product_form.dart';
 import 'package:wearme/screens/cart/cart_screen.dart';
 import 'package:wearme/screens/checkout/checkout_screen.dart';
 import 'package:wearme/screens/home_screen.dart';
@@ -29,6 +37,9 @@ import 'package:wearme/screens/inner_screen/wishlist.dart';
 import 'package:wearme/screens/profile_screen.dart';
 import 'package:wearme/screens/root_screen.dart';
 import 'package:wearme/screens/search_screen.dart';
+import 'package:wearme/services/my_app_functions.dart';
+
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,6 +68,8 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => OrdersProvider()),
         ChangeNotifierProvider(create: (_) => PostsProvider()),
         ChangeNotifierProvider(create: (_) => ReviewsProvider()),
+        ChangeNotifierProvider(create: (_) => AdminOrdersProvider()),
+        ChangeNotifierProvider(create: (_) => AdminUsersProvider()),
       ],
       child: const _WearMeApp(),
     );
@@ -105,6 +118,30 @@ class _WearMeAppState extends State<_WearMeApp> {
     try {
       await userProvider.fetchUserInfo();
       if (!mounted || userProvider.getUserModel == null) return;
+      if (userProvider.isBlocked) {
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        setState(() {});
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final navigator = appNavigatorKey.currentState;
+          if (navigator == null) return;
+          navigator.pushNamedAndRemoveUntil(
+            LoginScreen.routeName,
+            (route) => false,
+          );
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final dialogContext = appNavigatorKey.currentContext;
+            if (dialogContext != null) {
+              unawaited(
+                MyAppFunctions.showBlockedAccountDialog(
+                  context: dialogContext,
+                ),
+              );
+            }
+          });
+        });
+        return;
+      }
       await Future.wait([
         context.read<CartProvider>().fetchCart(),
         context.read<WishlistProvider>().fetchWishlist(),
@@ -130,6 +167,7 @@ class _WearMeAppState extends State<_WearMeApp> {
   Widget build(BuildContext context) {
     final currentUser = FirebaseAuth.instance.currentUser;
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'WearMe',
       theme: Styles.themeData(context: context),
@@ -150,6 +188,12 @@ class _WearMeAppState extends State<_WearMeApp> {
         CheckoutScreen.routeName: (_) => const CheckoutScreen(),
         PostsScreen.routeName: (_) => const PostsScreen(),
         AddEditPostScreen.routeName: (_) => const AddEditPostScreen(),
+        AdminDashboardScreen.routeName: (_) => const AdminDashboardScreen(),
+        AdminProductsScreen.routeName: (_) => const AdminProductsScreen(),
+        EditUploadProductForm.routeName: (_) => const EditUploadProductForm(),
+        AdminOrdersScreen.routeName: (_) => const AdminOrdersScreen(),
+        AdminUsersScreen.routeName: (_) => const AdminUsersScreen(),
+        AdminPostsScreen.routeName: (_) => const AdminPostsScreen(),
       },
     );
   }

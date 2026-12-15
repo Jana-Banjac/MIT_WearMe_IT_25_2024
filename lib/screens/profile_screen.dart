@@ -1,6 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
@@ -10,11 +9,11 @@ import 'package:wearme/consts/validator.dart';
 import 'package:wearme/models/user_model.dart';
 import 'package:wearme/providers/user_provider.dart';
 import 'package:wearme/screens/auth/login.dart';
+import 'package:wearme/screens/admin/admin_dashboard.dart';
 import 'package:wearme/screens/inner_screen/orders/orders_screen.dart';
 import 'package:wearme/screens/inner_screen/posts/posts_screen.dart';
 import 'package:wearme/screens/inner_screen/view_recently.dart';
 import 'package:wearme/screens/inner_screen/wishlist.dart';
-import 'package:wearme/services/dev_seed_service.dart';
 import 'package:wearme/services/my_app_functions.dart';
 import 'package:wearme/widgets/auth/image_picker_widget.dart';
 
@@ -70,6 +69,15 @@ class _ProfileScreenState extends State<ProfileScreen>
           const SizedBox(height: 20),
           const _SectionHeader(title: 'General'),
           if (isLoggedIn) ...[
+            if (userProvider.isAdmin)
+              CustomListTile(
+                icon: Icons.admin_panel_settings,
+                text: 'Admin panel',
+                function: () => Navigator.pushNamed(
+                  context,
+                  AdminDashboardScreen.routeName,
+                ),
+              ),
             CustomListTile(
               icon: Icons.receipt_long_outlined,
               text: 'All Orders',
@@ -116,15 +124,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                   ? userProvider.fetchUserInfo
                   : () => _editProfile(context, user),
             ),
-          if (kDebugMode && isLoggedIn) ...[
-            // TEMPORARY – to be removed
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.cloud_upload_outlined),
-              title: const Text('Seed sample products (dev)'),
-              onTap: () => DevSeedService.seedProducts(context: context),
-            ),
-          ],
           const SizedBox(height: 20),
           if (isLoggedIn)
             FilledButton.icon(

@@ -7,6 +7,25 @@ import 'package:flutter/material.dart';
 import 'assets_manager.dart';
 
 class MyAppFunctions {
+  static bool _blockedDialogVisible = false;
+
+  static Future<void> showBlockedAccountDialog({
+    required BuildContext context,
+  }) async {
+    if (_blockedDialogVisible) return;
+    _blockedDialogVisible = true;
+    try {
+      await showErrorOrWarningDialog(
+        context: context,
+        subtitle:
+            'Your account has been blocked. Contact the administrator.',
+        fct: () {},
+      );
+    } finally {
+      _blockedDialogVisible = false;
+    }
+  }
+
   static bool requireLogin({required BuildContext context}) {
     try {
       if (Firebase.apps.isNotEmpty &&

@@ -6,6 +6,15 @@ import 'package:wearme/models/review_model.dart';
 class ReviewsProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  Stream<List<ReviewModel>> get allReviewsStream => _firestore
+      .collection('reviews')
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs.map(ReviewModel.fromDoc).toList(growable: false),
+      );
+
   Stream<List<ReviewModel>> reviewsStream(String productId) => _firestore
       .collection('reviews')
       .where('productId', isEqualTo: productId)
@@ -59,7 +68,13 @@ class ReviewsProvider extends ChangeNotifier {
     if (snapshot.data()?['userId'] != user.uid) {
       throw StateError('You can only delete your own reviews.');
     }
+
     await reference.delete();
+    notifyListeners();
+  }
+
+  Future<void> adminDeleteReview(String reviewId) async {
+    await _firestore.collection('reviews').doc(reviewId).delete();
     notifyListeners();
   }
 

@@ -47,13 +47,13 @@ declared in `Info.plist`.
 1. In **Authentication → Sign-in method**, enable **Email/Password**.
 2. Create a Cloud Firestore database in the region you intend to use.
 3. Create a Cloud Storage bucket.
-4. Publish and adapt the starter security rules below before adding real data.
-5. To grant administrator access, change that user's `userRole` to `admin` from
-   the Firebase Console. Do not let clients choose their own role.
+4. Publish and adapt the recommended security rules below before adding real data.
+5. Promote the first administrator manually in the Firebase Console: open
+   **Firestore Database → users → {uid}** for the intended account and set
+   `userRole` to the string `admin`. Do not let users choose their own role.
 
-The app has no admin product-entry screen until part 5. Until then, add product
-documents manually in the Firestore `products` collection. Use each document's
-ID as `productId`, and provide:
+Products can be managed from the in-app admin panel. Documents use the
+following fields:
 
 | Field | Firestore type |
 | --- | --- |
@@ -72,13 +72,11 @@ ID as `productId`, and provide:
 Use the category names expected by the app (`Women`, `Men`, `Accessories`) and
 store image URLs that the client can read.
 
-## Starter Firestore rules
+## Recommended Firestore rules
 
-These rules allow each account to access its own user document, allow public
-product reads, and restrict product writes to users whose role is `admin`.
-They prevent users from changing their own role. The app also needs the
-collection rules below for cart/wishlist sync, orders, community posts, comments,
-and reviews.
+These rules allow public product/content reads, restrict product writes to
+administrators, expose all user documents only to administrators, and reserve
+role/block changes for an administrator other than the affected account.
 
 ```text
 rules_version = '2';
@@ -95,14 +93,31 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
+      allow read: if signedIn()
+        && (request.auth.uid == uid || isAdmin());
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.userRole == 'user';
-      allow update: if signedIn()
-        && request.auth.uid == uid
-        && request.resource.data.userRole == resource.data.userRole;
-      allow delete: if signedIn() && request.auth.uid == uid;
+        && request.resource.data.userRole == 'user'
+        && (!('isBlocked' in request.resource.data)
+            || request.resource.data.isBlocked == false);
+      allow update: if (
+          signedIn()
+          && request.auth.uid == uid
+          && !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['userRole', 'isBlocked'])
+        ) || (
+          isAdmin()
+          && request.auth.uid != uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['userRole', 'isBlocked'])
+          && (!request.resource.data.diff(resource.data).affectedKeys()
+                   .hasAny(['userRole'])
+              || request.resource.data.userRole in ['user', 'admin'])
+          && (!request.resource.data.diff(resource.data).affectedKeys()
+                   .hasAny(['isBlocked'])
+              || request.resource.data.isBlocked is bool)
+        );
+      allow delete: if false;
     }
 
     match /products/{productId} {
@@ -114,13 +129,22 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'pending';
-      allow read: if signedIn() && resource.data.userId == request.auth.uid;
-      allow update: if signedIn()
-        && resource.data.userId == request.auth.uid
-        && resource.data.status == 'pending'
-        && request.resource.data.status == 'cancelled'
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status']);
+      allow read: if signedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow update: if (
+          isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status'])
+          && request.resource.data.status in
+               ['pending', 'processing', 'shipped', 'delivered', 'cancelled']
+        ) || (
+          signedIn()
+          && resource.data.userId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status'])
+        );
       allow delete: if false;
     }
 
@@ -132,7 +156,7 @@ service cloud.firestore {
         && resource.data.userId == request.auth.uid
         && request.resource.data.userId == resource.data.userId;
       allow delete: if signedIn()
-        && resource.data.userId == request.auth.uid;
+        && (resource.data.userId == request.auth.uid || isAdmin());
     }
 
     match /comments/{commentId} {
@@ -143,7 +167,8 @@ service cloud.firestore {
       allow delete: if signedIn()
         && (resource.data.userId == request.auth.uid
             || get(/databases/$(database)/documents/posts/$(resource.data.postId))
-                 .data.userId == request.auth.uid);
+                 .data.userId == request.auth.uid
+            || isAdmin());
     }
 
     match /reviews/{reviewId} {
@@ -161,20 +186,18 @@ service cloud.firestore {
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5;
       allow delete: if signedIn()
-        && resource.data.userId == request.auth.uid;
+        && (resource.data.userId == request.auth.uid || isAdmin());
     }
   }
 }
 ```
 
 The client also writes `userCart` and `userWish` arrays on the owner's user
-document. The existing user update rule permits those updates while protecting
-`userRole`. The checkout client updates product stock in the same Firestore
-transaction that creates an order. Do not solve that by allowing arbitrary
-customer writes to `productQuantity`: this starter product rule intentionally
-remains admin-only. A production deployment must enforce order-backed stock
-changes in trusted server logic or replace this part with a carefully validated
-rule design before checkout can run under these rules. Do not ship the
+document; the owner update rule permits those fields while protecting
+`userRole` and `isBlocked`. Product stock writes remain admin-only in these
+recommended rules, so client-side checkout stock decrement needs a separately
+designed, validated Firestore rule strategy before checkout can run under them.
+Do not allow arbitrary customer writes to product stock, and do not ship the
 client-side payment placeholder as a real card processor.
 
 ## Required Firestore indexes
