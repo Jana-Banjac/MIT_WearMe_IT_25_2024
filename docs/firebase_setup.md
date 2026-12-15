@@ -76,8 +76,9 @@ store image URLs that the client can read.
 
 These rules allow each account to access its own user document, allow public
 product reads, and restrict product writes to users whose role is `admin`.
-They prevent users from changing their own role. Review and expand them for
-future orders, posts, reviews, and other collections before those features ship.
+They prevent users from changing their own role. The app also needs the
+collection rules below for cart/wishlist sync, orders, community posts, comments,
+and reviews.
 
 ```text
 rules_version = '2';
@@ -108,9 +109,84 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'pending'
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if signedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn()
+        && (resource.data.userId == request.auth.uid
+            || get(/databases/$(database)/documents/posts/$(resource.data.postId))
+                 .data.userId == request.auth.uid);
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.productId == resource.data.productId
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5;
+      allow delete: if signedIn()
+        && resource.data.userId == request.auth.uid;
+    }
   }
 }
 ```
+
+The client also writes `userCart` and `userWish` arrays on the owner's user
+document. The existing user update rule permits those updates while protecting
+`userRole`. The checkout client updates product stock in the same Firestore
+transaction that creates an order. Do not solve that by allowing arbitrary
+customer writes to `productQuantity`: this starter product rule intentionally
+remains admin-only. A production deployment must enforce order-backed stock
+changes in trusted server logic or replace this part with a carefully validated
+rule design before checkout can run under these rules. Do not ship the
+client-side payment placeholder as a real card processor.
+
+## Required Firestore indexes
+
+Create these composite indexes if Firestore prompts for them:
+
+| Collection | Fields |
+| --- | --- |
+| `orders` | `userId` ascending, `createdAt` descending |
+| `comments` | `postId` ascending, `createdAt` ascending |
+| `reviews` | `productId` ascending, `createdAt` descending |
+| `reviews` | `productId` ascending, `userId` ascending |
 
 ## Starter Storage rules
 

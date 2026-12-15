@@ -44,13 +44,30 @@ class WishlistScreen extends StatelessWidget {
                 context: context,
                 subtitle: 'Remove all products from your wishlist?',
                 isError: false,
-                fct: wishlist.clearLocalWishlist,
+                fct: () => wishlist.clearLocalWishlist(),
               ),
               icon: const Icon(Icons.delete_outline),
             ),
         ],
       ),
-      body: productProvider.isLoading
+      body: wishlist.error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Unable to sync your wishlist: ${wishlist.error}'),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: wishlist.fetchWishlist,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : productProvider.isLoading
           ? const Center(child: CircularProgressIndicator())
           : productProvider.error != null
               ? _ProductsErrorState(

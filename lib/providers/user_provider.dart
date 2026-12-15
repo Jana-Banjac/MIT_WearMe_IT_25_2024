@@ -10,6 +10,7 @@ class UserProvider extends ChangeNotifier {
   UserModel? _userModel;
   bool _isLoading = false;
   String? _error;
+  String? _imageUploadWarning;
 
   UserModel? get getUserModel => _userModel;
   bool get isAdmin => _userModel?.isAdmin ?? false;
@@ -17,6 +18,7 @@ class UserProvider extends ChangeNotifier {
       Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null;
   bool get isLoading => _isLoading;
   String? get error => _error;
+  String? get imageUploadWarning => _imageUploadWarning;
 
   Future<void> fetchUserInfo() async {
     if (!isLoggedIn) {
@@ -26,6 +28,7 @@ class UserProvider extends ChangeNotifier {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     _isLoading = true;
     _error = null;
+    _imageUploadWarning = null;
     notifyListeners();
     try {
       final document =
@@ -47,6 +50,7 @@ class UserProvider extends ChangeNotifier {
   Future<void> updateUserInfo({
     required String name,
     XFile? imageFile,
+    String? imageUrl,
     bool removeImage = false,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -61,27 +65,65 @@ class UserProvider extends ChangeNotifier {
 
     _isLoading = true;
     _error = null;
+    _imageUploadWarning = null;
     notifyListeners();
     try {
-      var imageUrl = removeImage ? '' : currentModel.userImage;
-      if (imageFile != null) {
-        imageUrl = await StorageService.uploadFile(
-          file: imageFile,
-          path: 'userImages/${user.uid}.jpg',
-        );
+      var resolvedImageUrl = removeImage ? '' : currentModel.userImage;
+      if (imageUrl != null && imageUrl.trim().isNotEmpty) {
+        resolvedImageUrl = imageUrl.trim();
+      } else if (imageFile != null) {
+        try {
+          resolvedImageUrl = await StorageService.uploadFile(
+            file: imageFile,
+            path: 'userImages/${user.uid}.jpg',
+          );
+        } on StorageUnavailableException catch (error) {
+          resolvedImageUrl = currentModel.userImage;
+          _imageUploadWarning = error.message;
+        }
       }
       await FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .update({
         'userName': name.trim(),
-        'userImage': imageUrl,
+        'userImage': resolvedImageUrl,
       });
       await user.updateDisplayName(name.trim());
       _userModel = currentModel.copyWith(
         userName: name.trim(),
-        userImage: imageUrl,
+        userImage: resolvedImageUrl,
       );
+    } on FirebaseException catch (error) {
+      _error = error.message ?? error.code;
+      rethrow;
+    } catch (error) {
+      _error = error.toString();
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateUserAddress(String address) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw StateError('You must be signed in to update your address.');
+    }
+    final currentModel = _userModel;
+    if (currentModel == null) {
+      throw StateError('Load the user profile before editing it.');
+    }
+    final value = address.trim();
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(user.uid).update(
+        {'userAddress': value},
+      );
+      _userModel = currentModel.copyWith(userAddress: value);
     } on FirebaseException catch (error) {
       _error = error.message ?? error.code;
       rethrow;
@@ -97,6 +139,7 @@ class UserProvider extends ChangeNotifier {
   void clear() {
     _userModel = null;
     _error = null;
+    _imageUploadWarning = null;
     _isLoading = false;
     notifyListeners();
   }

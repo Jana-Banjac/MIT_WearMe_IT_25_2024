@@ -35,4 +35,71 @@ class MyValidators {
     if (value == null || value.trim().isEmpty) return 'This field is required';
     return null;
   }
+
+  static String? imageUrlValidator(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        !uri.hasAuthority ||
+        !(uri.scheme == 'http' || uri.scheme == 'https')) {
+      return 'Enter a valid http or https image URL';
+    }
+    return null;
+  }
+
+  static String? addressValidator(String? value) {
+    if (value == null || value.trim().length < 8) {
+      return 'Enter a complete delivery address';
+    }
+    return null;
+  }
+
+  static String? cardHolderValidator(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Enter the cardholder name';
+    }
+    return null;
+  }
+
+  static String? cardNumberValidator(String? value) {
+    final digits = (value ?? '').replaceAll(' ', '');
+    if (!RegExp(r'^\d{16}$').hasMatch(digits)) {
+      return 'Enter a valid 16-digit Visa or Mastercard number';
+    }
+    final prefix = int.parse(digits.substring(0, 4));
+    final isVisa = digits.startsWith('4');
+    final isMastercard =
+        (prefix >= 5100 && prefix <= 5599) || (prefix >= 2221 && prefix <= 2720);
+    if (!isVisa && !isMastercard) {
+      return 'Only Visa (starts with 4) and Mastercard (starts with 51-55 or 2221-2720) cards are accepted';
+    }
+    return null;
+  }
+
+  static String? expiryValidator(String? value) {
+    final match = RegExp(r'^(\d{2})/(\d{2})$').firstMatch(value ?? '');
+    if (match == null) return 'Use MM/YY';
+    final month = int.parse(match.group(1)!);
+    if (month < 1 || month > 12) return 'Enter a valid expiry date';
+    return null;
+  }
+
+  static String? cvvValidator(String? value) {
+    if (!RegExp(r'^\d{3,4}$').hasMatch(value ?? '')) {
+      return 'Enter a 3- or 4-digit CVV';
+    }
+    return null;
+  }
+
+  static String detectCardBrand(String value) {
+    final digits = value.replaceAll(' ', '');
+    if (!RegExp(r'^\d{4}').hasMatch(digits)) return '';
+    final prefix = int.parse(digits.substring(0, 4));
+    if (digits.startsWith('4')) return 'Visa';
+    if ((prefix >= 5100 && prefix <= 5599) ||
+        (prefix >= 2221 && prefix <= 2720)) {
+      return 'Mastercard';
+    }
+    return '';
+  }
 }

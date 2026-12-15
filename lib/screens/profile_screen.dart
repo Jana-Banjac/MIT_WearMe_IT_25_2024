@@ -11,6 +11,7 @@ import 'package:wearme/models/user_model.dart';
 import 'package:wearme/providers/user_provider.dart';
 import 'package:wearme/screens/auth/login.dart';
 import 'package:wearme/screens/inner_screen/orders/orders_screen.dart';
+import 'package:wearme/screens/inner_screen/posts/posts_screen.dart';
 import 'package:wearme/screens/inner_screen/view_recently.dart';
 import 'package:wearme/screens/inner_screen/wishlist.dart';
 import 'package:wearme/services/dev_seed_service.dart';
@@ -75,6 +76,15 @@ class _ProfileScreenState extends State<ProfileScreen>
               function: () => _openGuarded(context, OrdersScreen.routeName),
             ),
             CustomListTile(
+              icon: Icons.dynamic_feed_outlined,
+              text: 'My posts',
+              function: () => _openGuarded(
+                context,
+                PostsScreen.routeName,
+                arguments: true,
+              ),
+            ),
+            CustomListTile(
               icon: Icons.favorite_border,
               text: 'Wishlist',
               function: () => _openGuarded(context, WishlistScreen.routeName),
@@ -90,9 +100,11 @@ class _ProfileScreenState extends State<ProfileScreen>
           ),
           if (isLoggedIn)
             CustomListTile(
-  icon: Icons.location_on_outlined,
+              icon: Icons.location_on_outlined,
               text: 'Address',
-              function: () => _showAddress(context, user),
+              function: user == null
+                  ? userProvider.fetchUserInfo
+                  : () => _showAddress(context, user),
             ),
           const SizedBox(height: 16),
           const _SectionHeader(title: 'Settings'),
@@ -140,29 +152,20 @@ class _ProfileScreenState extends State<ProfileScreen>
     );
   }
 
-  void _openGuarded(BuildContext context, String routeName) {
+  void _openGuarded(
+    BuildContext context,
+    String routeName, {
+    Object? arguments,
+  }) {
     if (!MyAppFunctions.requireLogin(context: context)) return;
-    Navigator.pushNamed(context, routeName);
+    Navigator.pushNamed(context, routeName, arguments: arguments);
   }
 
   void _showAddress(BuildContext context, UserModel? user) {
     if (!MyAppFunctions.requireLogin(context: context)) return;
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Address'),
-        content: Text(
-          user?.userAddress.isNotEmpty == true
-              ? user!.userAddress
-              : 'No address has been saved yet.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
+      builder: (_) => _AddressDialog(address: user?.userAddress ?? ''),
     );
   }
 
@@ -213,6 +216,93 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 }
 
+class _AddressDialog extends StatefulWidget {
+  const _AddressDialog({required this.address});
+
+  final String address;
+
+  @override
+  State<_AddressDialog> createState() => _AddressDialogState();
+}
+
+class _AddressDialogState extends State<_AddressDialog> {
+  late final TextEditingController _controller;
+  final _formKey = GlobalKey<FormState>();
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.address);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Delivery address'),
+        content: Form(
+          key: _formKey,
+          child: TextFormField(
+            controller: _controller,
+            minLines: 2,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Address',
+              border: OutlineInputBorder(),
+            ),
+            validator: MyValidators.addressValidator,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _isSaving ? null : _save,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Save'),
+          ),
+        ],
+      );
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
+    try {
+      await context.read<UserProvider>().updateUserAddress(_controller.text);
+      if (!mounted) return;
+      Navigator.pop(context);
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.message ?? error.code,
+        fct: () {},
+      );
+    } catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.toString(),
+        fct: () {},
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+}
+
 class _EditProfileDialog extends StatefulWidget {
   const _EditProfileDialog({required this.user});
 
@@ -224,6 +314,7 @@ class _EditProfileDialog extends StatefulWidget {
 
 class _EditProfileDialogState extends State<_EditProfileDialog> {
   late final TextEditingController _nameController;
+  late final TextEditingController _imageUrlController;
   final _formKey = GlobalKey<FormState>();
   final _imagePicker = ImagePicker();
   XFile? _pickedImage;
@@ -235,11 +326,13 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   void initState() {
     super.initState();
     _nameController = TextEditingController(text: widget.user.userName);
+    _imageUrlController = TextEditingController(text: widget.user.userImage);
   }
 
   @override
   void dispose() {
     _nameController.dispose();
+    _imageUrlController.dispose();
     super.dispose();
   }
 
@@ -255,11 +348,31 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
             children: [
               PickImageWidget(
                 pickedImage: _pickedImage,
-                imageUrl: _removeImage ? null : widget.user.userImage,
+                imageUrl: _removeImage || _imageUrlController.text.isEmpty
+                    ? null
+                    : _imageUrlController.text,
                 isLoading: _isPicking,
                 onEdit: _showImagePicker,
               ),
               const SizedBox(height: 16),
+              TextFormField(
+                controller: _imageUrlController,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Avatar image URL (optional)',
+                  hintText: 'https://...',
+                ),
+                validator: MyValidators.imageUrlValidator,
+                onChanged: (value) {
+                  setState(() {
+                    if (value.trim().isNotEmpty) {
+                      _pickedImage = null;
+                      _removeImage = false;
+                    }
+                  });
+                },
+              ),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _nameController,
                 textCapitalization: TextCapitalization.words,
@@ -296,6 +409,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       galleryFCT: () => _pickImage(ImageSource.gallery),
       removeFCT: () => setState(() {
         _pickedImage = null;
+        _imageUrlController.clear();
         _removeImage = true;
       }),
     );
@@ -312,6 +426,7 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
       if (image != null) {
         setState(() {
           _pickedImage = image;
+          _imageUrlController.clear();
           _removeImage = false;
         });
       }
@@ -338,12 +453,24 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isSaving = true);
     try {
+      final imageUrl = _imageUrlController.text.trim();
       await context.read<UserProvider>().updateUserInfo(
             name: _nameController.text,
-            imageFile: _pickedImage,
+            imageFile: imageUrl.isEmpty ? _pickedImage : null,
+            imageUrl: imageUrl.isEmpty ? null : imageUrl,
             removeImage: _removeImage,
           );
       if (!mounted) return;
+      final uploadWarning = context.read<UserProvider>().imageUploadWarning;
+      if (uploadWarning != null) {
+        await MyAppFunctions.showErrorOrWarningDialog(
+          context: context,
+          subtitle: uploadWarning,
+          isError: false,
+          fct: () => Navigator.pop(context),
+        );
+        return;
+      }
       await Fluttertoast.showToast(msg: 'Profile updated');
       if (!mounted) return;
       Navigator.pop(context);
@@ -382,10 +509,18 @@ class _UserHeader extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 32,
-              backgroundImage: image.isEmpty ? null : NetworkImage(image),
               child: image.isEmpty
                   ? const Icon(Icons.person_outline, size: 36)
-                  : null,
+                  : ClipOval(
+                      child: Image.network(
+                        image,
+                        width: 64,
+                        height: 64,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.person_outline, size: 36),
+                      ),
+                    ),
             ),
             const SizedBox(width: 14),
             Expanded(

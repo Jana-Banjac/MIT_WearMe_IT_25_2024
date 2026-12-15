@@ -17,8 +17,7 @@ class DevSeedService {
       price: 3500,
       quantity: 20,
       description: 'A classic denim skirt for everyday outfits.',
-      imageUrl:
-          'https://raw.githubusercontent.com/Jana-Banjac/MIT_WearMe_IT_25_2024/main/assets/seed/product1.jpg',
+      imageUrl: 'assets/seed/product1.jpg',
     ),
     _SeedProduct(
       id: 'seed-2',
@@ -30,8 +29,7 @@ class DevSeedService {
       price: 5200,
       quantity: 15,
       description: 'A red patterned dress with a comfortable fit.',
-      imageUrl:
-          'https://raw.githubusercontent.com/Jana-Banjac/MIT_WearMe_IT_25_2024/main/assets/seed/product2.jpg',
+      imageUrl: 'assets/seed/product2.jpg',
     ),
     _SeedProduct(
       id: 'seed-3',
@@ -43,8 +41,7 @@ class DevSeedService {
       price: 1800,
       quantity: 30,
       description: 'A cozy long-sleeve knit top for cool days.',
-      imageUrl:
-          'https://raw.githubusercontent.com/Jana-Banjac/MIT_WearMe_IT_25_2024/main/assets/seed/product3.jpg',
+      imageUrl: 'assets/seed/product3.jpg',
     ),
   ];
 

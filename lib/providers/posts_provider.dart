@@ -1,0 +1,186 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:wearme/models/comment_model.dart';
+import 'package:wearme/models/post_model.dart';
+import 'package:wearme/services/storage_service.dart';
+
+class PostsProvider extends ChangeNotifier {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  Stream<List<PostModel>> get postsStream => _firestore
+      .collection('posts')
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs.map(PostModel.fromDoc).toList(growable: false),
+      );
+
+  Future<String> addPost({
+    required String text,
+    XFile? image,
+    String? imageUrl,
+  }) async {
+    final user = _requireUser();
+    if (text.trim().isEmpty && (image == null && (imageUrl?.trim().isEmpty ?? true))) {
+      throw StateError('Add text or an image before posting.');
+    }
+    final postRef = _firestore.collection('posts').doc();
+    var resolvedImageUrl = imageUrl?.trim() ?? '';
+    if (image != null) {
+      resolvedImageUrl = await StorageService.uploadFile(
+        file: image,
+        path: 'postImages/${postRef.id}.jpg',
+      );
+    }
+    if (resolvedImageUrl.isNotEmpty) _validateImageUrl(resolvedImageUrl);
+    final profile = await _profileFor(user);
+    final post = PostModel(
+      postId: postRef.id,
+      userId: user.uid,
+      userName: profile.$1,
+      userImage: profile.$2,
+      text: text.trim(),
+      imageUrl: resolvedImageUrl,
+      createdAt: Timestamp.now(),
+    );
+    await postRef.set(post.toMap());
+    notifyListeners();
+    return postRef.id;
+  }
+
+  Future<void> updatePost({
+    required String postId,
+    required String text,
+    XFile? image,
+    String? imageUrl,
+    bool removeImage = false,
+  }) async {
+    final user = _requireUser();
+    if (text.trim().isEmpty &&
+        image == null &&
+        (imageUrl?.trim().isEmpty ?? true) &&
+        !removeImage) {
+      throw StateError('Add text or an image before saving.');
+    }
+    final postRef = _firestore.collection('posts').doc(postId);
+    final snapshot = await postRef.get();
+    if (!snapshot.exists) throw StateError('Post not found.');
+    final current = PostModel.fromDoc(snapshot);
+    if (current.userId != user.uid) {
+      throw StateError('You can only edit your own posts.');
+    }
+
+    var resolvedImageUrl = removeImage ? '' : current.imageUrl;
+    if (imageUrl != null && imageUrl.trim().isNotEmpty) {
+      resolvedImageUrl = imageUrl.trim();
+    }
+    if (image != null) {
+      resolvedImageUrl = await StorageService.uploadFile(
+        file: image,
+        path: 'postImages/$postId.jpg',
+      );
+    }
+    if (resolvedImageUrl.isNotEmpty) _validateImageUrl(resolvedImageUrl);
+    await postRef.update({'text': text.trim(), 'imageUrl': resolvedImageUrl});
+    notifyListeners();
+  }
+
+  Future<void> deletePost(String postId) async {
+    final user = _requireUser();
+    final postRef = _firestore.collection('posts').doc(postId);
+    final post = await postRef.get();
+    if (!post.exists) throw StateError('Post not found.');
+    if (post.data()?['userId'] != user.uid) {
+      throw StateError('You can only delete your own posts.');
+    }
+    final comments = await _firestore
+        .collection('comments')
+        .where('postId', isEqualTo: postId)
+        .get();
+    if (comments.docs.isEmpty) {
+      await postRef.delete();
+    } else {
+      for (var start = 0; start < comments.docs.length; start += 400) {
+        final batch = _firestore.batch();
+        final end = (start + 400).clamp(0, comments.docs.length).toInt();
+        for (final comment in comments.docs.sublist(start, end)) {
+          batch.delete(comment.reference);
+        }
+        await batch.commit();
+      }
+      await postRef.delete();
+    }
+    notifyListeners();
+  }
+
+  Stream<List<CommentModel>> commentsStream(String postId) => _firestore
+      .collection('comments')
+      .where('postId', isEqualTo: postId)
+      .orderBy('createdAt')
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs.map(CommentModel.fromDoc).toList(growable: false),
+      );
+
+  Future<void> addComment({
+    required String postId,
+    required String text,
+  }) async {
+    final user = _requireUser();
+    if (text.trim().isEmpty) throw StateError('Write a comment first.');
+    final post = await _firestore.collection('posts').doc(postId).get();
+    if (!post.exists) throw StateError('Post not found.');
+    final profile = await _profileFor(user);
+    final commentRef = _firestore.collection('comments').doc();
+    final comment = CommentModel(
+      commentId: commentRef.id,
+      postId: postId,
+      userId: user.uid,
+      userName: profile.$1,
+      text: text.trim(),
+      createdAt: Timestamp.now(),
+    );
+    await commentRef.set(comment.toMap());
+    notifyListeners();
+  }
+
+  Future<void> deleteComment(String commentId) async {
+    final user = _requireUser();
+    final reference = _firestore.collection('comments').doc(commentId);
+    final snapshot = await reference.get();
+    if (!snapshot.exists) throw StateError('Comment not found.');
+    if (snapshot.data()?['userId'] != user.uid) {
+      throw StateError('You can only delete your own comments.');
+    }
+    await reference.delete();
+    notifyListeners();
+  }
+
+  User _requireUser() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw StateError('Please sign in first.');
+    return user;
+  }
+
+  Future<(String, String)> _profileFor(User user) async {
+    final snapshot =
+        await _firestore.collection('users').doc(user.uid).get();
+    return (
+      snapshot.data()?['userName'] as String? ?? user.displayName ?? 'User',
+      snapshot.data()?['userImage'] as String? ?? '',
+    );
+  }
+
+  void _validateImageUrl(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      throw const FormatException('Image URL must start with http or https.');
+    }
+  }
+}

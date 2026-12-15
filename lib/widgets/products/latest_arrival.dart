@@ -1,9 +1,9 @@
-import 'package:fancy_shimmer_image/fancy_shimmer_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wearme/models/product_model.dart';
 import 'package:wearme/providers/viewed_recently_provider.dart';
 import 'package:wearme/screens/inner_screen/product_details_screen.dart';
+import 'package:wearme/widgets/products/product_image.dart';
 
 class LatestArrivalWidget extends StatelessWidget {
   const LatestArrivalWidget({super.key});
@@ -30,11 +30,9 @@ class LatestArrivalWidget extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: FancyShimmerImage(
-                  imageUrl: product.productImage,
+                child: ProductImageWidget(
+                  url: product.productImage,
                   width: double.infinity,
-                  boxFit: BoxFit.cover,
-                  errorWidget: const Icon(Icons.image_not_supported),
                 ),
               ),
               Padding(

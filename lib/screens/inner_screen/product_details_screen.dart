@@ -1,12 +1,18 @@
-import 'package:fancy_shimmer_image/fancy_shimmer_image.dart';
 import 'package:card_swiper/card_swiper.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wearme/models/product_model.dart';
+import 'package:wearme/models/review_model.dart';
 import 'package:wearme/providers/cart_provider.dart';
 import 'package:wearme/providers/products_provider.dart';
+import 'package:wearme/providers/reviews_provider.dart';
+import 'package:wearme/providers/user_provider.dart';
 import 'package:wearme/services/my_app_functions.dart';
+import 'package:wearme/widgets/reviews/rating_bar.dart';
+import 'package:wearme/widgets/reviews/review_widget.dart';
 import 'package:wearme/widgets/products/heart_btn.dart';
+import 'package:wearme/widgets/products/product_image.dart';
 import 'package:wearme/widgets/subtitle_text.dart';
 import 'package:wearme/widgets/title_text.dart';
 
@@ -86,19 +92,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
           SizedBox(
             height: 340,
             child: product.productImages.isEmpty
-                ? const Center(child: Icon(Icons.image_not_supported, size: 72))
+                ? const Center(
+                    child: ProductImageWidget(
+                      url: '',
+                    ),
+                  )
                 : Swiper(
                     itemCount: product.productImages.length,
                     pagination: const SwiperPagination(
                       builder: SwiperPagination.dots,
                     ),
-                    itemBuilder: (context, index) => FancyShimmerImage(
-                      imageUrl: product.productImages[index],
+                    itemBuilder: (context, index) => ProductImageWidget(
+                      url: product.productImages[index],
                       width: double.infinity,
-                      boxFit: BoxFit.cover,
-                      errorWidget: const Center(
-                        child: Icon(Icons.image_not_supported, size: 72),
-                      ),
                     ),
                   ),
           ),
@@ -159,7 +165,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 const SizedBox(height: 4),
                 Text(product.productDescription),
                 const SizedBox(height: 24),
-                // Reviews – added in part 4
+                _ReviewsSection(productId: product.productId),
               ],
             ),
           ),
@@ -194,5 +200,219 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Added to cart')),
     );
+  }
+}
+
+class _ReviewsSection extends StatelessWidget {
+  const _ReviewsSection({required this.productId});
+
+  final String productId;
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.read<ReviewsProvider>();
+    final userId = context.watch<UserProvider>().getUserModel?.userId;
+    return StreamBuilder<List<ReviewModel>>(
+      stream: provider.reviewsStream(productId),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Text('Unable to load reviews: ${snapshot.error}');
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final reviews = snapshot.data!;
+        final average = reviews.isEmpty
+            ? 0.0
+            : reviews.fold<int>(0, (sum, review) => sum + review.rating) /
+                reviews.length;
+        ReviewModel? ownReview;
+        for (final review in reviews) {
+          if (review.userId == userId) {
+            ownReview = review;
+            break;
+          }
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Reviews', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                RatingBar(rating: average, size: 20),
+                const SizedBox(width: 8),
+                Text('${average.toStringAsFixed(1)} (${reviews.length})'),
+              ],
+            ),
+            TextButton.icon(
+              onPressed: () {
+                if (!MyAppFunctions.requireLogin(context: context)) return;
+                showDialog<void>(
+                  context: context,
+                  builder: (_) => _ReviewEditorDialog(
+                    productId: productId,
+                    review: ownReview,
+                  ),
+                );
+              },
+              icon: const Icon(Icons.rate_review_outlined),
+              label: Text(ownReview == null ? 'Write a review' : 'Edit your review'),
+            ),
+            if (reviews.isEmpty)
+              const Text('No reviews yet.')
+            else
+              for (final review in reviews)
+                ReviewWidget(
+                  review: review,
+                  isOwnReview: review.userId == userId,
+                  onEdit: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _ReviewEditorDialog(
+                      productId: productId,
+                      review: review,
+                    ),
+                  ),
+                  onDelete: () => _deleteReview(context, review),
+                ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _deleteReview(BuildContext context, ReviewModel review) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete review?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await context.read<ReviewsProvider>().deleteReview(review.reviewId);
+    } on FirebaseException catch (error) {
+      if (!context.mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.message ?? error.code,
+        fct: () {},
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.toString(),
+        fct: () {},
+      );
+    }
+  }
+}
+
+class _ReviewEditorDialog extends StatefulWidget {
+  const _ReviewEditorDialog({
+    required this.productId,
+    required this.review,
+  });
+
+  final String productId;
+  final ReviewModel? review;
+
+  @override
+  State<_ReviewEditorDialog> createState() => _ReviewEditorDialogState();
+}
+
+class _ReviewEditorDialogState extends State<_ReviewEditorDialog> {
+  late final TextEditingController _controller;
+  late int _rating;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _rating = widget.review?.rating ?? 5;
+    _controller = TextEditingController(text: widget.review?.comment ?? '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.review == null ? 'Write a review' : 'Edit review'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            RatingBar(
+              rating: _rating.toDouble(),
+              onChanged: (rating) => setState(() => _rating = rating),
+              size: 32,
+            ),
+            TextField(
+              controller: _controller,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(labelText: 'Comment (optional)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: _isSaving ? null : _save,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Save'),
+          ),
+        ],
+      );
+
+  Future<void> _save() async {
+    setState(() => _isSaving = true);
+    try {
+      await context.read<ReviewsProvider>().addReview(
+            productId: widget.productId,
+            rating: _rating,
+            comment: _controller.text,
+          );
+      if (!mounted) return;
+      Navigator.pop(context);
+    } on FirebaseException catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.message ?? error.code,
+        fct: () {},
+      );
+    } catch (error) {
+      if (!mounted) return;
+      await MyAppFunctions.showErrorOrWarningDialog(
+        context: context,
+        subtitle: error.toString(),
+        fct: () {},
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 }

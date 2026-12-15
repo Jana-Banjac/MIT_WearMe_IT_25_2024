@@ -1,4 +1,3 @@
-import 'package:fancy_shimmer_image/fancy_shimmer_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wearme/models/product_model.dart';
@@ -7,6 +6,7 @@ import 'package:wearme/providers/viewed_recently_provider.dart';
 import 'package:wearme/screens/inner_screen/product_details_screen.dart';
 import 'package:wearme/services/my_app_functions.dart';
 import 'package:wearme/widgets/products/heart_btn.dart';
+import 'package:wearme/widgets/products/product_image.dart';
 
 class ProductWidget extends StatelessWidget {
   const ProductWidget({super.key, required this.product});
@@ -27,10 +27,8 @@ class ProductWidget extends StatelessWidget {
               children: [
                 InkWell(
                   onTap: () => _openDetails(context),
-                  child: FancyShimmerImage(
-                    imageUrl: product.productImage,
-                    boxFit: BoxFit.cover,
-                    errorWidget: const Icon(Icons.image_not_supported),
+                  child: ProductImageWidget(
+                    url: product.productImage,
                   ),
                 ),
                 Positioned(

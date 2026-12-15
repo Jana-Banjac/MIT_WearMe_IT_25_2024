@@ -1,4 +1,3 @@
-import 'package:fancy_shimmer_image/fancy_shimmer_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:wearme/models/cart_model.dart';
@@ -6,6 +5,7 @@ import 'package:wearme/models/product_model.dart';
 import 'package:wearme/providers/cart_provider.dart';
 import 'package:wearme/screens/cart/quantity_btm_sheet.dart';
 import 'package:wearme/widgets/products/heart_btn.dart';
+import 'package:wearme/widgets/products/product_image.dart';
 
 class CartWidget extends StatelessWidget {
   const CartWidget({
@@ -27,10 +27,10 @@ class CartWidget extends StatelessWidget {
             SizedBox(
               width: 82,
               height: 100,
-              child: FancyShimmerImage(
-                imageUrl: product.productImage,
-                boxFit: BoxFit.cover,
-                errorWidget: const Icon(Icons.image_not_supported),
+              child: ProductImageWidget(
+                url: product.productImage,
+                width: 82,
+                height: 100,
               ),
             ),
             const SizedBox(width: 10),

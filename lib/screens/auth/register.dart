@@ -30,6 +30,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _repeatPasswordController = TextEditingController();
+  final _imageUrlController = TextEditingController();
   final _nameFocus = FocusNode();
   final _emailFocus = FocusNode();
   final _passwordFocus = FocusNode();
@@ -47,6 +48,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _repeatPasswordController.dispose();
+    _imageUrlController.dispose();
     _nameFocus.dispose();
     _emailFocus.dispose();
     _passwordFocus.dispose();
@@ -66,10 +68,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               PickImageWidget(
                 pickedImage: _pickedImage,
+                imageUrl: _imageUrlController.text.trim().isEmpty
+                    ? null
+                    : _imageUrlController.text.trim(),
                 isLoading: _isPickingImage,
                 onEdit: _showImagePicker,
               ),
               const SizedBox(height: 24),
+              TextFormField(
+                controller: _imageUrlController,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Avatar image URL (optional)',
+                  hintText: 'https://...',
+                ),
+                validator: MyValidators.imageUrlValidator,
+                onChanged: (value) {
+                  setState(() {
+                    if (value.trim().isNotEmpty) _pickedImage = null;
+                  });
+                },
+              ),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _nameController,
                 focusNode: _nameFocus,
@@ -174,7 +194,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       context: context,
       cameraFCT: () => _pickImage(ImageSource.camera),
       galleryFCT: () => _pickImage(ImageSource.gallery),
-      removeFCT: () => setState(() => _pickedImage = null),
+      removeFCT: () => setState(() {
+        _pickedImage = null;
+        _imageUrlController.clear();
+      }),
     );
   }
 
@@ -186,7 +209,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         imageQuality: 85,
       );
       if (!mounted) return;
-      if (image != null) setState(() => _pickedImage = image);
+      if (image != null) {
+        setState(() {
+          _pickedImage = image;
+          _imageUrlController.clear();
+        });
+      }
     } on PlatformException catch (error) {
       if (!mounted) return;
       await MyAppFunctions.showErrorOrWarningDialog(
@@ -208,48 +236,72 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final pickedImage = _pickedImage;
+    final avatarImageUrl = _imageUrlController.text.trim();
     setState(() => _isLoading = true);
     try {
       final credential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
+        email: email,
+        password: password,
       );
-      if (!mounted) return;
       final user = credential.user;
       if (user == null) {
         throw StateError('Firebase did not return the created user.');
       }
 
-      var imageUrl = '';
-      if (_pickedImage != null) {
-        imageUrl = await StorageService.uploadFile(
-          file: _pickedImage!,
-          path: 'userImages/${user.uid}.jpg',
-        );
-        if (!mounted) return;
+      var imageUrl = avatarImageUrl;
+      var imageUploadFailed = false;
+      if (pickedImage != null && avatarImageUrl.isEmpty) {
+        try {
+          imageUrl = await StorageService.uploadFile(
+            file: pickedImage,
+            path: 'userImages/${user.uid}.jpg',
+          );
+        } on StorageUnavailableException {
+          imageUploadFailed = true;
+        }
       }
 
       final userModel = UserModel(
         userId: user.uid,
-        userName: _nameController.text.trim(),
+        userName: name,
         userImage: imageUrl,
-        userEmail: _emailController.text.trim(),
+        userEmail: email,
         createdAt: Timestamp.now(),
         userCart: const [],
         userWish: const [],
         userRole: 'user',
         userAddress: '',
       );
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set(userModel.toMap());
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .set(userModel.toMap());
+      } catch (error) {
+        try {
+          await user.delete();
+        } catch (cleanupError) {
+          throw StateError(
+            'Could not create the user profile ($error), and Firebase Auth '
+            'cleanup also failed ($cleanupError).',
+          );
+        }
+        rethrow;
+      }
       if (!mounted) return;
 
       await context.read<UserProvider>().fetchUserInfo();
       if (!mounted) return;
-      await Fluttertoast.showToast(msg: 'An account has been created');
+      await Fluttertoast.showToast(
+        msg: imageUploadFailed
+            ? 'Account created, but the photo could not be uploaded'
+            : 'An account has been created',
+      );
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(
         context,

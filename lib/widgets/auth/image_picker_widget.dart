@@ -62,7 +62,16 @@ class _PickImageWidgetState extends State<PickImageWidget> {
               if (widget.pickedImage == null && hasNetworkImage) {
                 return CircleAvatar(
                   radius: 48,
-                  backgroundImage: NetworkImage(imageUrl!),
+                  child: ClipOval(
+                    child: Image.network(
+                      imageUrl!,
+                      width: 96,
+                      height: 96,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.person_outline, size: 48),
+                    ),
+                  ),
                 );
               }
               return const CircleAvatar(

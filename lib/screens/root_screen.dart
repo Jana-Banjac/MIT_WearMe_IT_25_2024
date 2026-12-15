@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:wearme/providers/cart_provider.dart';
 import 'package:wearme/screens/cart/cart_screen.dart';
 import 'package:wearme/screens/home_screen.dart';
+import 'package:wearme/screens/inner_screen/posts/posts_screen.dart';
 import 'package:wearme/screens/profile_screen.dart';
 import 'package:wearme/screens/search_screen.dart';
 
@@ -41,6 +42,7 @@ class _RootScreenState extends State<RootScreen> {
         children: const [
           HomeScreen(),
           SearchScreen(),
+          PostsScreen(),
           CartScreen(),
           ProfileScreen(),
         ],
@@ -58,6 +60,11 @@ class _RootScreenState extends State<RootScreen> {
             icon: Icon(Icons.search_outlined),
             selectedIcon: Icon(Icons.search),
             label: 'Search',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.dynamic_feed_outlined),
+            selectedIcon: Icon(Icons.dynamic_feed),
+            label: 'Posts',
           ),
           NavigationDestination(
             icon: Badge(

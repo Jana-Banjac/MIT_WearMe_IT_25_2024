@@ -34,4 +34,6 @@ class AppConstants {
     'Local brand',
   ];
   static const List<String> productCategories = ['Women', 'Men', 'Accessories'];
+  static const String paymentApiUrl = 'https://example.invalid/payments';
+  static const bool useMockPayment = true;
 }

@@ -32,7 +32,7 @@ class CartScreen extends StatelessWidget {
                 context: context,
                 subtitle: 'Remove all items from your cart?',
                 isError: false,
-                fct: cartProvider.clearLocalCart,
+                fct: () => cartProvider.clearLocalCart(),
               ),
               icon: const Icon(Icons.delete_outline),
             ),
@@ -40,6 +40,23 @@ class CartScreen extends StatelessWidget {
       ),
       body: productsProvider.isLoading
           ? const Center(child: CircularProgressIndicator())
+          : cartProvider.error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Unable to sync your cart: ${cartProvider.error}'),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: cartProvider.fetchCart,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
           : productsProvider.error != null
               ? Center(
                   child: Padding(

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:wearme/models/viewed_products.dart';
 
 class ViewedRecentlyProvider extends ChangeNotifier {
+  // Viewed products are intentionally kept in memory only.
   final Map<String, ViewedProdModel> _viewedProducts = {};
 
   Map<String, ViewedProdModel> get getViewedProducts =>
